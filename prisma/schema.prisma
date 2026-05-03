@@ -1,0 +1,113 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum ScanType {
+  port
+  subdomain
+  sqli
+  xss
+  zap_baseline
+}
+
+enum ScanStatus {
+  queued
+  running
+  completed
+  failed
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  username     String    @unique
+  passwordHash String
+  sessions     Session[]
+  scanJobs     ScanJob[] @relation("ScanRequestedBy")
+  reports      Report[]
+  allowlistedRoots AllowlistedRoot[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Session {
+  id        Int      @id @default(autoincrement())
+  token     String   @unique
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model Target {
+  id         Int       @id @default(autoincrement())
+  hostname   String    @unique
+  rootDomain String
+  createdBy  Int?
+  scanJobs   ScanJob[]
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+model AllowlistedRoot {
+  id          Int      @id @default(autoincrement())
+  rootDomain  String   @unique
+  createdById Int
+  createdBy   User     @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model ScanJob {
+  id            Int          @id @default(autoincrement())
+  type          ScanType
+  status        ScanStatus   @default(queued)
+  targetId      Int
+  target        Target       @relation(fields: [targetId], references: [id], onDelete: Cascade)
+  requestedById Int
+  requestedBy   User         @relation("ScanRequestedBy", fields: [requestedById], references: [id], onDelete: Cascade)
+  options       Json?
+  rawResult     Json?
+  errorMessage  String?
+  findings      Finding[]
+  reports       ReportScan[]
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  startedAt     DateTime?
+  completedAt   DateTime?
+}
+
+model Finding {
+  id         Int      @id @default(autoincrement())
+  category   String
+  severity   String
+  title      String
+  evidence   String?
+  source     String
+  jobId      Int
+  job        ScanJob  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+}
+
+model Report {
+  id          Int          @id @default(autoincrement())
+  title       String
+  summaryJson Json
+  summaryHtml String
+  jobs        ReportScan[]
+  createdById Int
+  createdBy   User         @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt   DateTime     @default(now())
+}
+
+model ReportScan {
+  reportId Int
+  jobId    Int
+  report   Report  @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  job      ScanJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@id([reportId, jobId])
+}
